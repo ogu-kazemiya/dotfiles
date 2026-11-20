@@ -1,0 +1,12 @@
+{{- /* chezmoi:modify-template  vim: set ft=text: */ -}}
+{{- /* Edit .settings.shared.jsonc to change shared settings. Unlisted keys stay device-local.
+       Intentionally omitted: SSH connections, external agents, favorite models, and permissions. */ -}}
+{{- $shared := fromJsonc (include "private_dot_config/zed/.settings.shared.jsonc") -}}
+{{- $current := fromJsonc (.chezmoi.stdin | trim | default "{}") -}}
+{{- $merged := mustMergeOverwrite (deepCopy $current) $shared -}}
+{{- if eq (mustToJson $current) (mustToJson $merged) -}}
+  {{- /* Avoid rewriting JSONC comments and formatting when no settings change. */ -}}
+  {{- .chezmoi.stdin -}}
+{{- else -}}
+  {{- toPrettyJson $merged }}{{ "\n" -}}
+{{- end -}}
