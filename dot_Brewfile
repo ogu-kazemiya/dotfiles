@@ -1,0 +1,39 @@
+# Development tools
+brew "chezmoi"
+brew "git"
+brew "gh"
+
+# Languages and runtimes
+brew "bun"
+brew "go"
+brew "uv"
+
+# CLI tools
+brew "pandoc"
+brew "tree"
+brew "typst"
+
+# Editors
+cask "visual-studio-code"
+cask "zed"
+
+# Applications
+cask "google-chrome"
+cask "slack"
+cask "zoom"
+cask "notion"
+cask "obsidian"
+cask "onedrive"
+cask "spotify"
+
+# System utilities
+cask "google-japanese-ime"
+cask "karabiner-elements"
+
+# Hardware utilities
+cask "elecom-mouse-util"
+cask "logi-options+"
+
+# Fonts
+cask "font-noto-sans-jp"
+cask "font-noto-serif-jp"
