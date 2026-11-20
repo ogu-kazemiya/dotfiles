@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+    echo "This script supports macOS only." >&2
+    exit 1
+fi
+
+if [[ "$EUID" -eq 0 ]]; then
+    echo "Run this script as your normal user, not with sudo." >&2
+    exit 1
+fi
+
+cat <<EOF
+macOS $(sw_vers -productVersion)
+
+This script overwrites macOS preferences.
+It is intended only for the initial setup of a new Mac.
+Review every defaults command before continuing.
+
+Type APPLY to continue:
+EOF
+
+if ! read -r answer || [[ "$answer" != "APPLY" ]]; then
+    echo "Cancelled."
+    exit 0
+fi
+
+# Avoid conflicts with System Preferences and System Settings
+osascript -e 'tell application "System Preferences" to quit' 2>/dev/null || true
+osascript -e 'tell application "System Settings" to quit' 2>/dev/null || true
+
+# Appearance
+defaults write NSGlobalDomain AppleAccentColor -int 1 # アクセントカラーをオレンジにする
+defaults write NSGlobalDomain AppleAquaColorVariant -int 1 # コントロールのカラーバリエーションを標準にする
+defaults write NSGlobalDomain AppleHighlightColor -string "1.000000 0.874510 0.701961 Orange" # 選択範囲の色をオレンジにする
+defaults write NSGlobalDomain AppleInterfaceStyle -string "Dark" # ダークモードを使用する
+defaults write NSGlobalDomain AppleMenuBarVisibleInFullscreen -bool false # フルスクリーン時にメニューバーを常時表示しない
+
+# Input
+defaults write NSGlobalDomain InitialKeyRepeat -int 30 # キーリピート開始までの待ち時間を設定する
+defaults write NSGlobalDomain KeyRepeat -int 2 # キーリピート速度を速くする
+defaults write NSGlobalDomain com.apple.mouse.scaling -float 0.6875 # マウスポインタの移動速度を設定する
+defaults write NSGlobalDomain com.apple.mouse.doubleClickThreshold -float 0.5 # ダブルクリックの判定間隔を設定する
+defaults write NSGlobalDomain com.apple.trackpad.scaling -float 1 # トラックパッドのポインタ移動速度を設定する
+defaults write NSGlobalDomain com.apple.trackpad.forceClick -bool true # 強めのクリックと触覚フィードバックを有効にする
+defaults write NSGlobalDomain com.apple.swipescrolldirection -bool true # ナチュラルスクロールを有効にする
+defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true # タップでクリックを有効にする
+defaults write com.apple.AppleMultitouchTrackpad FirstClickThreshold -int 0 # 通常クリックを軽い押し込みで反応させる
+defaults write com.apple.AppleMultitouchTrackpad SecondClickThreshold -int 0 # 強いクリックを軽い押し込みで反応させる
+
+# Other
+defaults write NSGlobalDomain com.apple.sound.beep.sound -string "/System/Library/Sounds/Blow.aiff" # 警告音をBlowにする
+defaults write NSGlobalDomain AppleShowAllExtensions -bool true # すべてのファイル拡張子を表示する
+defaults write NSGlobalDomain AppleWindowTabbingMode -string "always" # 新しい書類を常にタブで開く
+
+# Finder
+defaults write com.apple.finder ShowPathbar -bool true # Finderにパスバーを表示する
+defaults write com.apple.finder ShowStatusBar -bool true # Finderにステータスバーを表示する
+
+# Restart affected applications
+for app in "Finder" "Dock" "SystemUIServer"; do
+    killall "$app" >/dev/null 2>&1 || true
+done
+
+echo "macOS initial settings were applied. Some changes may require logging out or restarting."
