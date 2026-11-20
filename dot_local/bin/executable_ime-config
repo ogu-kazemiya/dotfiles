@@ -1,0 +1,233 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["protobuf>=6.33,<8"]
+# ///
+
+import argparse
+from codecs import BOM_UTF8
+from difflib import unified_diff
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+import tomllib
+
+from google.protobuf import descriptor_pb2 as proto
+from google.protobuf import descriptor_pool, message_factory
+from google.protobuf.message import DecodeError
+
+
+# Field numbers and defaults from Mozc's src/protocol/config.proto. The enum
+# values use their int32 wire representation so unrecognized values survive.
+ENUM_FIELDS = {
+    "space_character_form": (47, {"follow_input_mode": 0, "full_width": 1, "half_width": 2}),
+    "punctuation_method": (45, {"touten_kuten": 0, "comma_period": 1, "touten_period": 2, "comma_kuten": 3}),
+    "yen_sign_character": (63, {"yen_sign": 0, "backslash": 1}),
+    "preedit_method": (40, {"roman": 0, "kana": 1}),
+}
+BOOL_FIELDS = {"use_history_suggest": 100, "use_realtime_conversion": 102}
+TABLE_FIELDS = {"custom_keymap_table": 42, "custom_roman_table": 43}
+CHARACTER_FORMS = {"half_width": 0, "full_width": 1, "last_form": 2, "no_conversion": 3}
+
+
+def config_type():
+    # Only describe the fields we need. Protobuf's binary reader/writer carries
+    # all other fields through as unknown fields, including Google-only ones.
+    schema = proto.FileDescriptorProto(name="ime_config.proto", syntax="proto2")
+    general = schema.message_type.add(name="GeneralConfig")
+    field = proto.FieldDescriptorProto
+    general.field.add(name="config_version", number=1, type=field.TYPE_UINT32)
+    config = schema.message_type.add(name="Config")
+    config.field.add(name="general_config", number=1, type=field.TYPE_MESSAGE, type_name=".GeneralConfig")
+    for name, (number, _) in ENUM_FIELDS.items():
+        config.field.add(name=name, number=number, type=field.TYPE_INT32)
+    for name, number in BOOL_FIELDS.items():
+        config.field.add(name=name, number=number, type=field.TYPE_BOOL, default_value="true")
+    for name, number in TABLE_FIELDS.items():
+        config.field.add(name=name, number=number, type=field.TYPE_BYTES)
+    config.field.add(name="session_keymap", number=41, type=field.TYPE_INT32, default_value="-1")
+    rule = config.nested_type.add(name="CharacterFormRule")
+    rule.field.add(name="group", number=1, type=field.TYPE_STRING)
+    for name, number in (("preedit_character_form", 2), ("conversion_character_form", 3)):
+        rule.field.add(name=name, number=number, type=field.TYPE_INT32, default_value="1")
+    config.field.add(name="character_form_rules", number=54, type=field.TYPE_MESSAGE,
+                     type_name=".Config.CharacterFormRule", label=field.LABEL_REPEATED)
+    pool = descriptor_pool.DescriptorPool()
+    pool.Add(schema)
+    return message_factory.GetMessageClass(pool.FindMessageTypeByName("Config"))
+
+
+def enum_value(name, label, values):
+    if not isinstance(label, str) or label not in values:
+        raise ValueError(f"{name} must be one of: {', '.join(values)}")
+    return values[label]
+
+
+def row_diff(name, source, current, wanted):
+    lines = unified_diff(current, wanted, fromfile=f"DB:{name}", tofile=source, n=0, lineterm="")
+    # Keep TSV columns readable without sending control characters from the DB to the terminal.
+    def visible(line):
+        return "".join(c if c == "\t" or c.isprintable() else ascii(c)[1:-1] for c in line)
+
+    return "\n".join(visible(line) for line in lines)
+
+
+def table_rows(data):
+    return [row.decode("utf-8", "surrogateescape") for row in data.removeprefix(BOM_UTF8).splitlines()]
+
+
+def form_rows(rules):
+    labels = {number: label for label, number in CHARACTER_FORMS.items()}
+    return [f"{group!r}: input={labels.get(preedit, preedit)} conversion={labels.get(conversion, conversion)}"
+            for group, preedit, conversion in rules]
+
+
+def update_character_forms(config, value):
+    if not isinstance(value, dict) or not value:
+        raise ValueError("character_forms must contain the full set of rules")
+    wanted = []
+    for group, pair in value.items():
+        if not group or not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError(f"character_forms.{group!r}: expected [input form, conversion form]")
+        before, after = (enum_value(f"character_forms.{group!r}", item, CHARACTER_FORMS) for item in pair)
+        wanted.append((group, before, after))
+    rules = config.character_form_rules
+    current = [(r.group, r.preedit_character_form, r.conversion_character_form) for r in rules]
+    if current == wanted:
+        return None
+    existing = {rule.group: rule for rule in rules}
+    config.ClearField("character_form_rules")
+    for group, before, after in wanted:
+        rule = config.character_form_rules.add()
+        if group in existing:
+            rule.CopyFrom(existing[group])
+        rule.group = group
+        rule.preedit_character_form = before
+        rule.conversion_character_form = after
+    return row_diff("character_forms", "TOML:character_forms", form_rows(current), form_rows(wanted))
+
+
+def update_settings(config, path):
+    with path.open("rb") as file:
+        settings = tomllib.load(file)
+    for name, value in settings.items():
+        if name in ENUM_FIELDS:
+            _, values = ENUM_FIELDS[name]
+            wanted = enum_value(name, value, values)
+            current = getattr(config, name)
+            if current != wanted:
+                labels = {number: label for label, number in values.items()}
+                setattr(config, name, wanted)
+                yield f"{name}: {labels.get(current, current)} -> {value}"
+        elif name in BOOL_FIELDS:
+            if type(value) is not bool:
+                raise ValueError(f"{name} must be true or false")
+            current = getattr(config, name)
+            if current != value:
+                setattr(config, name, value)
+                yield f"{name}: {str(current).lower()} -> {str(value).lower()}"
+        elif name in TABLE_FIELDS:
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{name} must be a TSV file path")
+            table = (path.parent / value).read_bytes()
+            if not table.decode("utf-8-sig").strip():
+                raise ValueError(f"{name}: empty table in {value}")
+            current = getattr(config, name)
+            if current != table:
+                if not current:
+                    yield f"{name}: no custom table stored in the DB (built-in rows are not compared)"
+                diff = row_diff(name, value, table_rows(current), table_rows(table))
+                setattr(config, name, table)
+                yield diff or f"{name}: rows match {value}; only BOM or line endings (including final newline) differ"
+            if name == "custom_keymap_table" and config.session_keymap != 0:
+                previous = config.session_keymap
+                config.session_keymap = 0  # CUSTOM
+                yield f"session_keymap: {previous} -> custom (0)"
+        elif name == "character_forms":
+            change = update_character_forms(config, value)
+            if change:
+                yield change
+        else:
+            raise ValueError(f"{path}: unsupported setting {name!r}")
+
+
+def db_stat(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        raise ValueError(f"{path}: DB not found. Open Google Japanese Input preferences and save once.") from None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"{path}: expected a regular DB file without links")
+    return info
+
+
+def signature(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def write_temp(db, prefix, data, mode):
+    temp = tempfile.NamedTemporaryFile(dir=db.parent, prefix=prefix, delete=False)
+    path = Path(temp.name)
+    try:
+        with temp:
+            temp.write(data)
+            temp.flush()
+            os.fchmod(temp.fileno(), mode)
+            os.fsync(temp.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def replace_db(db, info, original, updated):
+    temp = write_temp(db, f".{db.name}.", updated, stat.S_IMODE(info.st_mode))
+    try:
+        if signature(db_stat(db)) != signature(info):
+            raise ValueError(f"{db}: changed while being read; close preferences and retry")
+        backup = write_temp(db, f"{db.name}.backup-", original, 0o600)
+        print(f"Backup: {backup}", flush=True)
+        if signature(db_stat(db)) != signature(info):
+            raise ValueError(f"{db}: changed before replacement; close preferences and retry")
+        os.replace(temp, db)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def main():
+    home = Path.home()
+    parser = argparse.ArgumentParser(
+        description="Compare or apply selected settings for Google Japanese Input on macOS.",
+        epilog="Close the IME preferences before applying. This tool does not restart the IME.",
+    )
+    parser.add_argument("action", choices=("diff", "apply"), help="diff is read-only; apply also writes a local backup before updating")
+    parser.add_argument("--config", type=Path, default=home / ".config/google-ime/config.toml")
+    parser.add_argument("--db", type=Path, default=home / "Library/Application Support/Google/JapaneseInput/config1.db")
+    args = parser.parse_args()
+
+    try:
+        info = db_stat(args.db)
+        original = args.db.read_bytes()
+        config = config_type()()
+        config.ParseFromString(original)
+        if config.general_config.config_version != 1:
+            raise ValueError(f"{args.db}: unsupported config format (expected Google Japanese Input config version 1)")
+
+        changes = list(update_settings(config, args.config))
+        for change in changes:
+            print(change)
+        if not changes:
+            print("No changes.")
+        elif args.action == "apply":
+            replace_db(args.db, info, original, config.SerializeToString())
+            print("Updated DB. The running IME may need to be restarted to read the change.")
+    except (OSError, ValueError, DecodeError) as error:
+        print(f"ime-config: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

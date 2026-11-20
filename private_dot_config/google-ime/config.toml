@@ -1,0 +1,23 @@
+# Unlisted settings are left as-is. Run `ime-config diff` before `ime-config apply`.
+space_character_form = "half_width"
+yen_sign_character = "backslash"
+use_history_suggest = false
+use_realtime_conversion = false
+custom_keymap_table = "keymap.tsv" # Also selects the custom keymap.
+custom_roman_table = "romaji.tsv"
+
+# The IME reads these as a complete table. Each pair is [input, conversion].
+[character_forms]
+"ア" = ["full_width", "full_width"]
+"A" = ["half_width", "half_width"]
+"0" = ["half_width", "half_width"]
+"(){}[]" = ["half_width", "half_width"]
+".," = ["half_width", "last_form"]
+"。、" = ["full_width", "full_width"]
+"・「」" = ["full_width", "full_width"]
+"\"'" = ["half_width", "half_width"]
+":;" = ["half_width", "half_width"]
+"#%&@$^_|`\\" = ["half_width", "half_width"]
+"~" = ["full_width", "last_form"]
+"<>=+-/*" = ["half_width", "half_width"]
+"?!" = ["full_width", "last_form"]
