@@ -1,9 +1,19 @@
 {
   // Editor, appearance, and window behavior
   "ui_font_size": 16,
+  "buffer_font_family": "UDEV Gothic 35LG",
   "buffer_font_size": 15,
+  "buffer_font_features": {
+    "liga": true,
+    "calt": true
+  },
   "terminal": {
-    "font_size": 15
+    "font_family": "UDEV Gothic 35NF",
+    "font_size": 14,
+    "font_features": {
+      "liga": false,
+      "calt": false
+    }
   },
   "theme": "Tokyo Night",
   "icon_theme": "Zed (Default)",
