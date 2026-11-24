@@ -37,7 +37,5 @@ cask "elecom-mouse-util"
 cask "logi-options+"
 
 # Fonts
-cask "font-noto-sans-jp"
-cask "font-noto-serif-jp"
 cask "font-udev-gothic"
 cask "font-udev-gothic-nf"
