@@ -29,6 +29,7 @@ cask "spotify"
 # System utilities
 cask "google-japanese-ime"
 cask "karabiner-elements"
+cask "tailscale-app"
 
 # Hardware utilities
 cask "elecom-mouse-util"
