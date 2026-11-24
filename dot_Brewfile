@@ -25,6 +25,7 @@ cask "notion"
 cask "obsidian"
 cask "onedrive"
 cask "spotify"
+cask "moonlight"
 
 # System utilities
 cask "google-japanese-ime"
