@@ -1,11 +1,11 @@
 {
-  "global": { "show_in_menu_bar": false },
+  "global": { "show_in_menu_bar": true },
   "profiles": [
     {
       "complex_modifications": {
         "rules": [
           {
-            "description": "caps_lock behavior",
+            "description": "Caps Lock: tap to toggle input mode, hold for Control",
             "manipulators": [
               {
                 "from": {
@@ -19,51 +19,65 @@
                 "type": "basic"
               },
               {
-                "conditions": [
-                  {
-                    "input_sources": [{ "language": "ja" }],
-                    "type": "input_source_if"
-                  }
-                ],
                 "from": {
                   "key_code": "caps_lock",
                   "modifiers": { "optional": ["any"] }
                 },
                 "to": [
+                  { "set_variable": { "name": "caps_lock_held", "value": true } },
+                  { "key_code": "left_control", "lazy": true }
+                ],
+                "to_after_key_up": [
+                  { "set_variable": { "name": "caps_lock_held", "value": false } }
+                ],
+                "to_if_alone": [
                   {
-                    "key_code": "left_control",
-                    "lazy": true
+                    "key_code": "japanese_eisuu",
+                    "conditions": [
+                      { "type": "input_source_if", "input_sources": [{ "language": "^ja$" }] }
+                    ]
+                  },
+                  {
+                    "key_code": "japanese_kana",
+                    "conditions": [
+                      { "type": "input_source_if", "input_sources": [{ "language": "^en$" }] }
+                    ]
                   }
                 ],
-                "to_if_alone": [{ "key_code": "japanese_eisuu" }],
-                "type": "basic"
-              },
-              {
-                "conditions": [
-                  {
-                    "input_sources": [{ "language": "en" }],
-                    "type": "input_source_if"
-                  }
-                ],
-                "from": {
-                  "key_code": "caps_lock",
-                  "modifiers": { "optional": ["any"] }
-                },
-                "to": [
-                  {
-                    "key_code": "left_control",
-                    "lazy": true
-                  }
-                ],
-                "to_if_alone": [{ "key_code": "japanese_kana" }],
                 "type": "basic"
               }
             ]
           },
           {
-            "description": "control combinations",
+            "description": "Command taps: left for Eisu, right for Kana",
             "manipulators": [
               {
+                "from": {
+                  "key_code": "left_command",
+                  "modifiers": { "optional": ["caps_lock"] }
+                },
+                "to": [{ "key_code": "left_command" }],
+                "to_if_alone": [{ "key_code": "japanese_eisuu" }],
+                "parameters": { "basic.to_if_alone_timeout_milliseconds": 250 },
+                "type": "basic"
+              },
+              {
+                "from": {
+                  "key_code": "right_command",
+                  "modifiers": { "optional": ["caps_lock"] }
+                },
+                "to": [{ "key_code": "right_command" }],
+                "to_if_alone": [{ "key_code": "japanese_kana" }],
+                "parameters": { "basic.to_if_alone_timeout_milliseconds": 250 },
+                "type": "basic"
+              }
+            ]
+          },
+          {
+            "description": "Caps Lock only: Escape and symbols",
+            "manipulators": [
+              {
+                "conditions": [{ "type": "variable_if", "name": "caps_lock_held", "value": true }],
                 "from": {
                   "key_code": "equal_sign",
                   "modifiers": { "mandatory": ["left_control"] }
@@ -78,6 +92,7 @@
                 "type": "basic"
               },
               {
+                "conditions": [{ "type": "variable_if", "name": "caps_lock_held", "value": true }],
                 "from": {
                   "key_code": "spacebar",
                   "modifiers": { "mandatory": ["left_control"] }
@@ -86,6 +101,7 @@
                 "type": "basic"
               },
               {
+                "conditions": [{ "type": "variable_if", "name": "caps_lock_held", "value": true }],
                 "from": {
                   "key_code": "period",
                   "modifiers": { "mandatory": ["left_control"] }
@@ -100,6 +116,7 @@
                 "type": "basic"
               },
               {
+                "conditions": [{ "type": "variable_if", "name": "caps_lock_held", "value": true }],
                 "from": {
                   "key_code": "slash",
                   "modifiers": { "mandatory": ["left_control"] }
@@ -114,6 +131,7 @@
                 "type": "basic"
               },
               {
+                "conditions": [{ "type": "variable_if", "name": "caps_lock_held", "value": true }],
                 "from": {
                   "key_code": "hyphen",
                   "modifiers": { "mandatory": ["left_control"] }
@@ -132,24 +150,30 @@
       },
       "devices": [
         {
-          "identifiers": { "is_keyboard": true },
-          "ignore": true
-        },
-        {
           "disable_built_in_keyboard_if_exists": true,
-          "identifiers": {
-            "is_keyboard": true,
-            "product_id": 45930,
-            "vendor_id": 1133
-          }
+          "identifiers": { "is_keyboard": true, "product_id": 45930, "vendor_id": 1133 }
         }
       ],
-      "name": "Default profile",
+      "name": "Remap ON",
       "selected": true,
       "virtual_hid_keyboard": {
         "country_code": 0,
         "keyboard_type_v2": "ansi"
       }
+    },
+    {
+      "devices": [
+        {
+          "identifiers": { "is_keyboard": true },
+          "ignore": true
+        },
+        {
+          "identifiers": { "is_keyboard": true, "product_id": 45930, "vendor_id": 1133 },
+          "ignore": true
+        }
+      ],
+      "name": "Remap OFF",
+      "virtual_hid_keyboard": { "keyboard_type_v2": "jis" }
     }
   ]
 }
