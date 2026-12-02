@@ -66,14 +66,7 @@
     },
     "dock": "right",
     "use_modifier_to_send": true,
-    "default_profile": "write",
-    "default_model": {
-      "speed": "fast",
-      "provider": "openai-subscribed",
-      "model": "gpt-6.2-sol",
-      "enable_thinking": true,
-      "effort": "high"
-    }
+    "default_profile": "write"
   },
 
   // Language tooling
