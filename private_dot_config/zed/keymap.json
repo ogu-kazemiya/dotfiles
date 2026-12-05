@@ -67,6 +67,20 @@
     }
   },
   {
+    "context": "Editor && mode == full && !VimControl",
+    "bindings": {
+      "ctrl-o": [
+        "action::Sequence",
+        [
+          "editor::Newline",
+          // Move past any auto-indent so Left crosses the newline.
+          ["editor::MoveToBeginningOfLine", { "stop_at_soft_wraps": false, "stop_at_indent": false }],
+          "editor::MoveLeft"
+        ]
+      ]
+    }
+  },
+  {
     "context": "Pane",
     "bindings": {
       "cmd-]": "pane::GoForward"
